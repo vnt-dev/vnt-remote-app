@@ -11,7 +11,7 @@ on:
         options: [debug, release]
         default: debug
       rust_ref:
-        description: Rust core branch, tag or commit (empty uses VNT_RUST_REF or v0.2.0-beta.5)
+        description: Rust core branch, tag or commit (empty uses VNT_RUST_REF or v0.2.0-beta.6)
         type: string
         required: false
 
@@ -31,7 +31,7 @@ jobs:
     env:
       BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || inputs.build_type || 'release' }}
       RUST_REPOSITORY: ${{ vars.VNT_RUST_REPOSITORY || 'vnt-dev/vnt-remote' }}
-      RUST_REF: ${{ inputs.rust_ref || vars.VNT_RUST_REF || 'v0.2.0-beta.5' }}
+      RUST_REF: ${{ inputs.rust_ref || vars.VNT_RUST_REF || 'v0.2.0-beta.6' }}
     steps:
       - name: Check out Android app
         uses: actions/checkout@v6
@@ -76,7 +76,7 @@ jobs:
             echo "Android: $GITHUB_SHA"
             echo "Rust repository: $RUST_REPOSITORY"
             echo "Rust commit: $(git -C rust-core rev-parse HEAD)"
-            python3 scripts/apply-rust-patches.py rust-core
+            echo "Rust ref: $RUST_REF"
             echo "Build type: $BUILD_TYPE"
           } | tee dist/build-info.txt >> "$GITHUB_STEP_SUMMARY"
 
@@ -88,9 +88,8 @@ jobs:
           cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          # Override the default "tools platform-tools"; the legacy tools package is no longer available.
           packages: platform-tools
 
       - name: Install Android SDK and NDK
@@ -136,6 +135,13 @@ jobs:
           set -euo pipefail
           for abi in arm64-v8a x86_64; do
             apk="app/build/outputs/apk/$BUILD_TYPE/app-$abi-$BUILD_TYPE.apk"
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              version=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")
+              if [[ -z "$version" || "v$version" != "$GITHUB_REF_NAME" ]]; then
+                echo "::error::APK version $version for $abi does not match $GITHUB_REF_NAME"
+                exit 1
+              fi
+            fi
             python3 scripts/check-native.py "$apk" --abis "$abi"
             java --enable-native-access=ALL-UNNAMED \
               -jar "$ANDROID_HOME/build-tools/36.0.0/lib/apksigner.jar" verify --verbose "$apk"
@@ -161,11 +167,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          options=()
+          if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then
+            options+=(--prerelease --latest=false)
+          fi
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            if (( ${#options[@]} )); then
+              gh release edit "$RELEASE_TAG" "${options[@]}"
+            fi
             gh release upload "$RELEASE_TAG" dist/* --clobber
           else
             gh release create "$RELEASE_TAG" dist/* \
-              --verify-tag --title "$RELEASE_TAG" --generate-notes
+              --verify-tag --title "$RELEASE_TAG" --generate-notes "${options[@]}"
           fi
 
       - name: Remove signing keystore

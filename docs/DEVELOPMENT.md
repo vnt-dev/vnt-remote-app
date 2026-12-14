@@ -6,16 +6,14 @@
 
 Android 端使用 Kotlin/XML 界面、Java JNI/音频适配，以及 Rust 网络与会话核心。
 
-Rust 核心位于独立仓库 `vnt-dev/vnt-remote`。安卓 0.2.0 的 GitHub Actions 默认检出该仓库的 `v0.2.0-beta.5` 到 `rust-core/`，应用本仓库 `scripts/rust-patches/` 中的 Surface 生命周期及平台编译范围修复，再通过 `-Pvnt.rustDir` 交给 Gradle，避免打包时无意跟随新协议。Gradle 调用 cargo-ndk，从 `crates/vnt-android`（Cargo 包 `vnt-android`）及其依赖编译 `libvnt_remote_android.so`，分别生成 `arm64-v8a` 和 `x86_64` 库并打入 APK。源码仓库和版本可通过下文的 Actions 参数覆盖；产物中的 `build-info.txt` 记录实际提交 SHA、补丁名称及 SHA-256。
-
-补丁脚本修改指定 Rust 工作区中的源文件，不创建提交；重复运行会检查已应用状态。覆盖 Rust 版本后若补丁无法应用或确认已存在，构建立刻失败，需要同时审查版本与补丁。后续默认基线包含该修复并完成回归后，再删除对应补丁。
+Rust 核心位于独立仓库 `vnt-dev/vnt-remote`。安卓 Beta 6 的 GitHub Actions 默认检出同名标签 `v0.2.0-beta.6` 到 `rust-core/`，再通过 `-Pvnt.rustDir` 交给 Gradle。该标签已包含 Surface 生命周期及平台编译范围修复，可直接构建。Gradle 调用 cargo-ndk，从 `crates/vnt-android`（Cargo 包 `vnt-android`）及其依赖编译 `libvnt_remote_android.so`，分别生成 `arm64-v8a` 和 `x86_64` 库并打入 APK。源码仓库和版本可通过下文的 Actions 参数覆盖。`build-info.txt` 记录两个仓库的提交 SHA 和所选核心版本。
 
 0.2.0 使用共享 Rust 核心的协议版本 4、输入顺序和媒体恢复。JNI 请求显式发送 `encoderMode`（`auto` / `hardware` / `software`）、`chromaSampling=420`、`hdr=false` 和绝对坐标鼠标模式。旧配置没有 `encoderMode` 时取 `auto`；显式编码模式由核心校验被控端握手确认。Android 尚未验证 HDR/4:4:4 解码与呈现，所以不声明这些能力。适配边界与取舍见 [适配笔记](../.agents/notes/implemented/feature/2026-12-12-android-0.2.0.md)。
 
 ## 构建
 
 
-安装当前稳定版 Rust、Android SDK 37、NDK 28.2.13676358、JDK 25。此工程使用 AGP 内置 Kotlin 支持。
+安装当前稳定版 Rust、Android SDK 37、NDK 28.2.13676358、JDK 25。此工程使用 AGP 9.5.3 内置的 Kotlin 支持，并在 `build.gradle.kts` 中指定 Kotlin Gradle 插件 2.5.0，以避免默认插件的 Gradle 弃用 API。
 
 ```sh
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -34,7 +32,7 @@ vnt.rustDir=/absolute/path/to/vnt-remote
 也可通过 `-Pvnt.rustDir=/path/to/vnt-remote` 和 `ANDROID_HOME` 构建。未配置 Rust 路径时，默认寻找同级 `../vnt-remote`。Cargo 从 `CARGO_HOME/bin` 或默认的 `~/.cargo/bin` 查找，Windows 使用 `cargo.exe` 与系统 PATH 分隔符；Windows 执行 `gradlew.bat`。
 
 ```sh
-python3 scripts/apply-rust-patches.py ../vnt-remote
+git -C ../vnt-remote describe --tags --exact-match HEAD  # 本版应为 v0.2.0-beta.6
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 python3 scripts/check-native.py app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -50,11 +48,11 @@ Gradle 自动运行 cargo-ndk，生成两种 ABI。Debug 的 Rust 代码也使�
 
 ## GitHub Actions 打包
 
-工作流为 `.github/workflows/build-apks.yml`：推送 `v*` 标签时构建正式签名的 Release，构建和校验成功后自动创建对应的 GitHub Release，并上传两个 APK、`SHA256SUMS` 和 `build-info.txt`，自动生成发布说明。重跑同一标签时更新已有 Release 的同名附件。发布使用工作流自带的 `GITHUB_TOKEN`，构建任务已声明 `contents: write` 权限，无需额外发布 Token。普通分支推送不会触发打包。
+推送 `v*` 标签会触发 `.github/workflows/build-apks.yml` 构建正式签名的 Release。工作流校验两个 APK 的 `versionName` 与标签一致后，自动创建对应的 GitHub Release，上传两个 APK、`SHA256SUMS` 和 `build-info.txt`，并生成发布说明。带预发布后缀的标签使用 GitHub 的 Pre-release 标记且不设置为 Latest。重跑同一标签时更新已有 Release 的同名附件。发布使用工作流自带的 `GITHUB_TOKEN`，构建任务已声明 `contents: write` 权限，无需额外发布 Token。普通分支推送不会触发打包。同步发布的顺序和验证见[安卓与桌面同步预发布](../.agents/notes/implemented/process/2026-12-13-android-prerelease.md)。
 
 也可在 **Actions → Build Android APKs → Run workflow** 手动选择 `debug` / `release`。手动构建只有在选择 `v*` 标签且构建类型为 `release` 时才发布 GitHub Release；其余情况仅上传 Artifacts。所有构建的产物均可在该次运行的 **Artifacts** 下载，保留 30 天。
 
-每次仅输出 `arm64-v8a`、`x86_64` 两个独立 APK，以及 SHA-256 校验和、Android/Rust 提交信息。当前仅支持这两种 64 位架构。工作流运行 `testDebugUnitTest`（当前 AGP 默认仅为 Debug 创建单元测试任务），并检查每个 APK 的签名、实际 ABI、JNI 导出和 16 KB 对齐。标签不会自动修改应用版本；发布前需在 `app/build.gradle.kts` 递增 `versionCode`、更新 `versionName`，并使用与 `versionName` 一致的 `vMAJOR.MINOR.PATCH` 标签（例如 `v0.2.0`）。设置页通过当前仓库的 GitHub Releases latest API 检查正式版，以语义版本比较标签与实际安装的 `versionName`，不按发布时间判断升级。预发布不会推送给正式版用户。保留现有 APK 附件命名，以便按设备 ABI 选择下载。下载通过外部浏览器完成，安装仍由用户确认。
+每次仅输出 `arm64-v8a`、`x86_64` 两个独立 APK，以及 SHA-256 校验和、Android/Rust 提交信息。当前仅支持这两种 64 位架构。工作流运行 `testDebugUnitTest`（当前 AGP 默认仅为 Debug 创建单元测试任务），并检查每个 APK 的签名、实际 ABI、JNI 导出和 16 KB 对齐。标签不会自动修改应用版本。发布前需在 `app/build.gradle.kts` 递增 `versionCode`、更新 `versionName`，并使用与 `versionName` 一致的标签，例如 `v0.2.0-beta.6` 或 `v0.2.0`。设置页通过当前仓库的 GitHub Releases latest API 检查正式版，以语义版本比较标签与实际安装的 `versionName`，不按发布时间判断升级。预发布不会推送给正式版用户。保留现有 APK 附件命名，以便按设备 ABI 选择下载。下载通过外部浏览器完成，安装仍由用户确认。
 
 在仓库 **Settings → Secrets and variables → Actions** 配置下列参数。
 
@@ -66,7 +64,7 @@ Gradle 自动运行 cargo-ndk，生成两种 ABI。Debug 的 Rust 代码也使�
 | Secret | `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
 | Secret（可选） | `VNT_RUST_TOKEN` | Rust 仓库私有时必填：具有该仓库 Contents 只读权限的 fine-grained PAT；组织需批准时先完成批准 |
 | Variable（可选） | `VNT_RUST_REPOSITORY` | Rust 源码仓库，默认 `vnt-dev/vnt-remote` |
-| Variable（可选） | `VNT_RUST_REF` | Rust 分支、标签或提交 SHA，默认 `v0.2.0-beta.5`；覆盖时需重新验证与安卓 0.2.0 的兼容性，正式发布可固定完整提交 SHA |
+| Variable（可选） | `VNT_RUST_REF` | Rust 分支、标签或提交 SHA，默认 `v0.2.0-beta.6`。覆盖时需重新验证与安卓 0.2.0 的兼容性，正式发布可固定完整提交 SHA |
 
 Debug 不需要四个签名 Secret。Release 缺少任意一个签名参数会立即失败。私有 Rust 仓库不能只依赖本仓库自动生成的 `GITHUB_TOKEN`；公开 Rust 仓库无需配置 Token。手动运行的 `rust_ref` 可以覆盖 `VNT_RUST_REF`。
 

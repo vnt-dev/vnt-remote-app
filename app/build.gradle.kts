@@ -25,7 +25,9 @@ abstract class BuildRustTask @Inject constructor(private val executor: ExecOpera
             workingDir(rustRoot.get())
             commandLine(args)
             environment("ANDROID_HOME", sdkRoot.get())
-            environment("ANDROID_NDK_HOME", File(sdkRoot.get(), "ndk/${ndkRevision.get()}").absolutePath)
+            val ndkPath = File(sdkRoot.get(), "ndk/${ndkRevision.get()}").absolutePath
+            environment("ANDROID_NDK_HOME", ndkPath)
+            environment("ANDROID_NDK_ROOT", ndkPath)
             environment("CARGO_TARGET_DIR", cargoDirectory.get().asFile.absolutePath)
             environment("CARGO_PROFILE_DEV_OPT_LEVEL", "2")
             environment("RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--no-undefined")
@@ -57,8 +59,8 @@ android {
         applicationId = "com.rustvnt.remote"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.0-beta.6"
         if (!splitApks) ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -4,7 +4,7 @@
 
 使用前，需要在电脑上安装并启动 [VNT Remote 桌面端](https://github.com/vnt-dev/vnt-remote)，开启远程访问，并准备好电脑地址和访问密码。
 
-安卓 **0.2.0** 对齐桌面 **0.2.0** 系列，构建基线为 `v0.2.0-beta.5`。请同时更新电脑端；旧版协议不兼容时需要升级后重新连接。
+安卓 **0.2.0-beta.6** 与[桌面端 Beta 6](https://github.com/vnt-dev/vnt-remote/releases/tag/v0.2.0-beta.6)使用同一版本的核心。请同时更新电脑端。预发布版需从[安卓 Beta 6 下载页](https://github.com/vnt-dev/vnt-remote-app/releases/tag/v0.2.0-beta.6)手动安装。
 
 ## 功能
 

@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-AGP 9.5.3、Core KTX 1.19.1、AppCompat 1.8.0、Material 1.14.0、Lifecycle 2.11.1 和 DrawerLayout 1.2.0 取自实际依赖仓库与 lint 确认的稳定版本，依赖全部通过版本目录声明。布局文案及版本格式放入字符串资源；删除没有引用的模板图标、背景和颜色，保留应用实际使用的 VNT 图标。状态文字最小为 11sp。
+AGP 9.5.3、Kotlin Gradle 插件 2.5.0、Core KTX 1.19.1、AppCompat 1.8.0、Material 1.14.0、Lifecycle 2.11.1 和 DrawerLayout 1.2.0 取自稳定版，依赖全部通过版本目录声明。AGP 9.5.3 默认带入的 Kotlin Gradle 插件 2.2.10 调用 Gradle 已弃用的 `Configuration.setVisible()`；升级 Kotlin 插件后保留 AGP 稳定版，不屏蔽 Gradle 弃用检查。布局文案及版本格式放入字符串资源；删除没有引用的模板图标、背景和颜色，保留应用实际使用的 VNT 图标。状态文字最小为 11sp。
 
 主页的左右分区与工具栏/表单、远控画面与全屏侧栏使用相对位置约束，避免嵌套权重的重复测量。系统栏采用 WindowCompat.enableEdgeToEdge，并由根窗口的 WindowInsets 分发统一设置工作区与抽屉边距；非全屏避开系统栏、刘海与输入法，全屏仅避开刘海与输入法。画面显示和输入继续共用 RemoteCanvas 视口，不在多个层级重复扣除安全区域。
 
@@ -18,7 +18,7 @@ Manifest 不声明固定方向。小屏单窗口继续按页面请求主页竖�
 
 应用配置依赖 Android Keystore，不具备跨设备密钥迁移流程。旧版 fullBackupContent 与 Android 12 起的 cloud-backup / device-transfer 均显式排除应用存储域，并保留 allowBackup=false。SecureStore 保留同步 commit 及其布尔结果检查，写入失败仍向调用方报告错误。该方法单独标注不适用的 UseKtx 建议并注明原因；没有关闭项目级检查或建立 lint baseline。
 
-原生桌面音频的 PCM 转换、重采样和 Player 只在 Windows、macOS 或单元测试中编译；安卓保留自身的 Opus、抖动缓冲和 AudioTrack 适配。VNT 客户端从不构造的旧 FastReg 请求分支只参与线格式回归，生产响应解码保持可用。这些修复由 scripts/rust-patches/0002-android-platform-code.patch 与固定 Rust 基线一起构建，补丁哈希进入构建记录。
+原生桌面音频的 PCM 转换、重采样和 Player 只在 Windows、macOS 或单元测试中编译。安卓保留自身的 Opus、抖动缓冲和 AudioTrack 适配。VNT 客户端从不构造的旧 FastReg 请求分支只参与线格式回归，生产响应解码保持可用。修复已包含在 Rust 核心 Beta 6 中，构建来源见[安卓与桌面同步预发布](../process/2026-12-13-android-prerelease.md)。
 
 lint 将警告视为错误，CI 每次打包运行 lintDebug。JDK 25 的签名检查通过 java --enable-native-access=ALL-UNNAMED 显式开启 Conscrypt 所需的原生访问，不再依赖 SDK 启动脚本的默认 JVM 权限。
 
@@ -34,7 +34,7 @@ lint 将警告视为错误，CI 每次打包运行 lintDebug。JDK 25 的签名�
 
 ## Testing
 
-最终 `:app:lintDebug` 为 No issues found（0 errors、0 warnings），开启 warningsAsErrors 后再运行通过。双 ABI 构建日志未出现 Kotlin 弃用、Rust 死代码等编译警告；23 项 Kotlin 单测通过。Rust 安卓核心 8 项、音频 11 项通过，2 项实际音频设备测试按原有 ignore 跳过；VNT FastReg 线格式回归 1 项通过。两个原生补丁在干净标签上应用后与当前源文件一致，重复执行不改写源码。
+最终 Debug 和 Release 的 lint 均为 No issues found（0 errors、0 warnings）。Gradle 弃用调用栈确认问题来自 Kotlin Gradle 插件 2.2.10；切换为 2.5.0 后，Gradle 9.9.4 开启 `--warning-mode fail` 可完成双 ABI Debug、Release、23 项 Kotlin 单测与仪器测试 APK 构建，没有 Gradle 弃用警告。双 ABI Debug 和 Release APK 均通过版本、JNI、MediaCodec 链接和 16 KB 对齐检查；47 项模拟器仪器测试中 43 项通过、4 项因未提供网络夹具而按 assumption 跳过。使用静音桌面夹具的键盘与 0.2.0 视频播放测试通过；控制器缩放回归在媒体解码器事件断言处仍有失败，未作为通过项目统计。Rust 安卓核心 8 项、音频 11 项通过，2 项实际音频设备测试按原有 ignore 跳过；VNT FastReg 线格式回归 1 项通过。两个原生补丁在干净标签上应用后与当前源文件一致，重复执行不改写源码。
 
 Android 36 / 16 KB 页大小、宿主 GPU 模拟器普通仪器测试为 43 项通过、4 项缺少 fixtureHost 跳过；把本次模拟器 density 改为 200 后，大屏方向与工作区 3 项测试通过，测试后恢复 density。全屏键盘测试截图显示按键与侧栏分区正确。H.264 软件编码三传输联调通过（16.244 秒）；默认硬件编码的完整缩放、全屏、Surface 与前后台回归复跑通过（22.323 秒）。两种 ABI 的签名、六个 JNI 导出、MediaCodec 链接和 ELF/APK 16 KB 对齐检查通过，JDK 签名检查同样无警告。
 
