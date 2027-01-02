@@ -6,9 +6,9 @@
 
 Android 端使用 Kotlin/XML 界面、Java JNI/音频适配，以及 Rust 网络与会话核心。
 
-Rust 核心位于独立仓库 `vnt-dev/vnt-remote`。安卓 0.4.0（versionCode 5）的 GitHub Actions 默认检出同名标签 `v0.4.0` 到 `rust-core/`，再通过 `-Pvnt.rustDir` 交给 Gradle。联调尚未发布的核心时，通过 `rust_ref` 指定包含虚拟屏和键盘映射的提交。Gradle 调用 cargo-ndk，从 `crates/vnt-android`（Cargo 包 `vnt-android`）及其依赖编译 `libvnt_remote_android.so`，分别生成 `arm64-v8a` 和 `x86_64` 库并打入 APK。源码仓库和版本可通过下文的 Actions 参数覆盖。`build-info.txt` 记录两个仓库的提交 SHA 和所选核心版本。
+Rust 核心位于独立仓库 `vnt-dev/vnt-remote`。安卓 0.4.2（versionCode 7）的 GitHub Actions 默认检出同名标签 `v0.4.2` 到 `rust-core/`，再通过 `-Pvnt.rustDir` 交给 Gradle。联调尚未发布的核心时，通过 `rust_ref` 指定包含虚拟屏和键盘映射的提交。Gradle 调用 cargo-ndk，从 `crates/vnt-android`（Cargo 包 `vnt-android`）及其依赖编译 `libvnt_remote_android.so`，分别生成 `arm64-v8a` 和 `x86_64` 库并打入 APK。源码仓库和版本可通过下文的 Actions 参数覆盖。`build-info.txt` 记录两个仓库的提交 SHA 和所选核心版本。
 
-0.4.0 使用共享 Rust 核心的协议版本 5、输入顺序和媒体恢复。直连与 VNT 都使用 QUIC，网络纠错由核心自动协商。JNI 根据 `serverNodeId` 识别 VNT 节点。旧设备的 `transport` 与画质设置中的 `fec` 自动忽略，再次保存时移除。JNI 请求显式发送 `encoderMode`（`auto` / `hardware` / `software`）、`chromaSampling=420`、`hdr=false` 和绝对坐标鼠标模式。旧配置没有 `encoderMode` 时取 `auto`；显式编码模式由核心校验被控端握手确认。Android 尚未验证 HDR/4:4:4 解码与呈现，所以不声明这些能力。适配边界与取舍见 [适配笔记](../.agents/notes/implemented/feature/2026-12-12-android-0.2.0.md)。
+0.4.2 使用共享 Rust 核心的协议版本 5、输入顺序和媒体恢复。直连与 VNT 都使用 QUIC，网络纠错由核心自动协商。JNI 根据 `serverNodeId` 识别 VNT 节点。旧设备的 `transport` 与画质设置中的 `fec` 自动忽略，再次保存时移除。JNI 请求显式发送 `encoderMode`（`auto` / `hardware` / `software`）、`chromaSampling=420`、`hdr=false` 和绝对坐标鼠标模式。旧配置没有 `encoderMode` 时取 `auto`；显式编码模式由核心校验被控端握手确认。Android 尚未验证 HDR/4:4:4 解码与呈现，所以不声明这些能力。适配边界与取舍见 [适配笔记](../.agents/notes/implemented/feature/2026-12-12-android-0.2.0.md)。
 
 ## 构建
 
@@ -32,7 +32,7 @@ vnt.rustDir=/absolute/path/to/vnt-remote
 也可通过 `-Pvnt.rustDir=/path/to/vnt-remote` 和 `ANDROID_HOME` 构建。未配置 Rust 路径时，默认寻找同级 `../vnt-remote`。Cargo 从 `CARGO_HOME/bin` 或默认的 `~/.cargo/bin` 查找，Windows 使用 `cargo.exe` 与系统 PATH 分隔符；Windows 执行 `gradlew.bat`。
 
 ```sh
-git -C ../vnt-remote describe --tags --exact-match HEAD  # 本版应为 v0.4.0
+git -C ../vnt-remote describe --tags --exact-match HEAD  # 本版应为 v0.4.2
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug
 python3 scripts/check-native.py app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/debug/app-debug.apk
@@ -52,7 +52,7 @@ Gradle 自动运行 cargo-ndk，生成两种 ABI。Debug 的 Rust 代码也使�
 
 也可在 **Actions → Build Android APKs → Run workflow** 手动选择 `debug` / `release`。手动构建只有在选择 `v*` 标签且构建类型为 `release` 时才发布 GitHub Release；其余情况仅上传 Artifacts。所有构建的产物均可在该次运行的 **Artifacts** 下载，保留 30 天。
 
-每次仅输出 `arm64-v8a`、`x86_64` 两个独立 APK，以及 SHA-256 校验和、Android/Rust 提交信息。当前仅支持这两种 64 位架构。工作流运行 `testDebugUnitTest`（当前 AGP 默认仅为 Debug 创建单元测试任务），并检查每个 APK 的签名、实际 ABI、JNI 导出和 16 KB 对齐。标签不会自动修改应用版本。发布前需在 `app/build.gradle.kts` 递增 `versionCode`、更新 `versionName`，并使用与 `versionName` 一致的标签，例如 `v0.4.0-rc.1` 或 `v0.4.0`。设置页通过当前仓库的 GitHub Releases latest API 检查正式版，以语义版本比较标签与实际安装的 `versionName`，不按发布时间判断升级。预发布不会推送给正式版用户。保留现有 APK 附件命名，以便按设备 ABI 选择下载。下载通过外部浏览器完成，安装仍由用户确认。
+每次仅输出 `arm64-v8a`、`x86_64` 两个独立 APK，以及 SHA-256 校验和、Android/Rust 提交信息。当前仅支持这两种 64 位架构。工作流运行 `testDebugUnitTest`（当前 AGP 默认仅为 Debug 创建单元测试任务），并检查每个 APK 的签名、实际 ABI、JNI 导出和 16 KB 对齐。标签不会自动修改应用版本。发布前需在 `app/build.gradle.kts` 递增 `versionCode`、更新 `versionName`，并使用与 `versionName` 一致的标签，例如 `v0.4.2-rc.1` 或 `v0.4.2`。设置页通过当前仓库的 GitHub Releases latest API 检查正式版，以语义版本比较标签与实际安装的 `versionName`，不按发布时间判断升级。预发布不会推送给正式版用户。保留现有 APK 附件命名，以便按设备 ABI 选择下载。下载通过外部浏览器完成，安装仍由用户确认。
 
 在仓库 **Settings → Secrets and variables → Actions** 配置下列参数。
 
@@ -64,7 +64,7 @@ Gradle 自动运行 cargo-ndk，生成两种 ABI。Debug 的 Rust 代码也使�
 | Secret | `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
 | Secret（可选） | `VNT_RUST_TOKEN` | Rust 仓库私有时必填：具有该仓库 Contents 只读权限的 fine-grained PAT；组织需批准时先完成批准 |
 | Variable（可选） | `VNT_RUST_REPOSITORY` | Rust 源码仓库，默认 `vnt-dev/vnt-remote` |
-| Variable（可选） | `VNT_RUST_REF` | Rust 分支、标签或提交 SHA，默认 `v0.4.0`。覆盖时需重新验证与安卓 0.4.0 的兼容性，正式发布可固定完整提交 SHA |
+| Variable（可选） | `VNT_RUST_REF` | Rust 分支、标签或提交 SHA，默认 `v0.4.2`。覆盖时需重新验证与安卓 0.4.2 的兼容性，正式发布可固定完整提交 SHA |
 
 Debug 不需要四个签名 Secret。Release 缺少任意一个签名参数会立即失败。私有 Rust 仓库不能只依赖本仓库自动生成的 `GITHUB_TOKEN`；公开 Rust 仓库无需配置 Token。手动运行的 `rust_ref` 可以覆盖 `VNT_RUST_REF`。
 
@@ -116,7 +116,7 @@ adb shell am instrument -w -e fixtureHost 10.0.2.2 -e reconnects 10 \
 
 仪器测试覆盖 Keystore、JNI 参数校验/旧句柄、连接取消、Activity 重建。`Desktop020InstrumentedTest` 使用新设备和三类旧设备配置（TCP、混合、QUIC），断言直连实际使用 QUIC。测试请求 H.264 软件编码、640×360/15fps、SDR 4:2:0，验证实际解码输出、运行时编码器统计，以及后台/前台和 Surface 重建后的同一会话恢复。较低负载用于功能兼容验证，不能替代性能验收。
 
-0.4.0 只使用硬件视频解码器。`Desktop020InstrumentedTest` 在旧配置中传入 `hardwareDecode=false`，检查实际解码器仍在 `CodecProbe` 返回的硬件列表中，同时核对被控端使用软件编码。没有匹配的硬件解码器时，连接界面显示原因。模拟器视频回归需要支持所选格式的 MediaCodec 和能及时呈现 Surface 的图形后端。可用 `-gpu host` 运行功能测试，持续交付率在真机测量。
+0.4.2 只使用硬件视频解码器。`Desktop020InstrumentedTest` 在旧配置中传入 `hardwareDecode=false`，检查实际解码器仍在 `CodecProbe` 返回的硬件列表中，同时核对被控端使用软件编码。没有匹配的硬件解码器时，连接界面显示原因。模拟器视频回归需要支持所选格式的 MediaCodec 和能及时呈现 Surface 的图形后端。可用 `-gpu host` 运行功能测试，持续交付率在真机测量。
 
 不提供 `fixtureHost` 时，依赖服务的测试会通过 assumption 跳过。音频回归使用合成服务的 `--audio` 参数，在默认静音服务退出后启动。用例逐一加载 TCP、混合、QUIC 三类配置，检查非静音 PCM 和至少 100 毫秒的 AudioTrack 播放进度。
 

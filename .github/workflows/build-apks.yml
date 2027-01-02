@@ -11,7 +11,7 @@ on:
         options: [debug, release]
         default: debug
       rust_ref:
-        description: Rust core branch, tag or commit (empty uses VNT_RUST_REF or v0.4.0)
+        description: Rust core branch, tag or commit (empty uses VNT_RUST_REF or v0.4.2)
         type: string
         required: false
 
@@ -31,7 +31,7 @@ jobs:
     env:
       BUILD_TYPE: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || inputs.build_type || 'release' }}
       RUST_REPOSITORY: ${{ vars.VNT_RUST_REPOSITORY || 'vnt-dev/vnt-remote' }}
-      RUST_REF: ${{ inputs.rust_ref || vars.VNT_RUST_REF || 'v0.4.0' }}
+      RUST_REF: ${{ inputs.rust_ref || vars.VNT_RUST_REF || 'v0.4.2' }}
     steps:
       - name: Check out Android app
         uses: actions/checkout@v6

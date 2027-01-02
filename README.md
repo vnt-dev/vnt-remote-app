@@ -4,7 +4,7 @@
 
 使用前，需要在电脑上安装并启动 [VNT Remote 桌面端](https://github.com/vnt-dev/vnt-remote)，开启远程访问，并准备好电脑地址和访问密码。
 
-安卓 0.4.0 使用协议 5。请配合支持协议 5 的[电脑端](https://github.com/vnt-dev/vnt-remote/releases)使用。旧版安卓 0.1.0 和 Beta 6 无法连接新版电脑。同签名覆盖安装后可继续使用已保存的设备。
+安卓 0.4.2 使用协议 5。请配合支持协议 5 的[电脑端](https://github.com/vnt-dev/vnt-remote/releases)使用。旧版安卓 0.1.0 和 Beta 6 无法连接新版电脑。同签名覆盖安装后可继续使用已保存的设备。
 
 ## 功能
 
